@@ -308,7 +308,8 @@ namespace Jinx::Impl
 	{
 		DebugHeader opcodeHeader;
 		opcodeHeader.lineEntryCount = static_cast<uint32_t>(m_debugLines.size());
-		opcodeHeader.dataSize = static_cast<uint32_t>(m_debugLines.size() + sizeof(DebugLineEntry));
+		// Debug table size is measured in bytes, not number of entries.
+		opcodeHeader.dataSize = static_cast<uint32_t>(m_debugLines.size() * sizeof(DebugLineEntry));
 		m_writer.Write(&opcodeHeader, sizeof(opcodeHeader));
 		for (const auto & lineEntry : m_debugLines)
 			m_writer.Write(&lineEntry, sizeof(lineEntry));

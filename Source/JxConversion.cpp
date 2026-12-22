@@ -263,7 +263,7 @@ namespace Jinx::Impl
 
 	inline_t void ParseWhitespace(const char ** current, const char * end)
 	{
-		while (**current != *end)
+		while (*current < end)
 		{
 			char c = **current;
 			if (c != '\t' && c != ' ' && c != '\r' && c != '\n')

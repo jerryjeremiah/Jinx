@@ -27,8 +27,10 @@ namespace Jinx
 		template <typename T>
 		void Read(size_t * pos, T data)
 		{
-			assert(sizeof(*data) <= (m_size - *pos));
-			*data = *reinterpret_cast<T>(m_data + *pos);
+			assert(*pos <= m_size && sizeof(*data) <= (m_size - *pos));
+			// Bytecode operands are packed and may not meet native alignment.
+			// memcpy preserves their representation without an unaligned typed load.
+			std::memcpy(data, m_data + *pos, sizeof(*data));
 			*pos += sizeof(*data);
 		}
 		void Read(size_t * pos, void * data, size_t bytes);

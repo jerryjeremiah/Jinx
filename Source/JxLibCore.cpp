@@ -10,14 +10,16 @@ Copyright (c) 2016 James Boer
 namespace Jinx::Impl
 {
 
-	inline_t void DebugWriteInternal(LogLevel level, const Variant & var)
+	inline_t void DebugWriteInternal(LogLevel level, const Variant & var, size_t depth = 0)
 	{
+		if (depth >= 64) { LogWrite(level, "[collection depth limit]"); return; }
 		if (var.IsCollection())
 		{
 			auto coll = var.GetCollection();
+			if (!coll) return;
 			for (const auto & v : *coll)
 			{
-				DebugWriteInternal(level, v.second);
+				DebugWriteInternal(level, v.second, depth + 1);
 			}
 		}
 		else
