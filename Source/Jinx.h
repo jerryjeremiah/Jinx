@@ -476,6 +476,8 @@ namespace Jinx
 		uint32_t maxInstructions = 2000;
 		/// Maximum total script instrunctions
 		bool errorOnMaxInstrunctions = true;
+		/// Optional length-aware callback for script output (including embedded NUL).
+		std::function<void(LogLevel, const char *, size_t)> logBytesFn;
 	};
 
 	/// Get Jinx version in string form for easier display

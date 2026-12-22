@@ -19,6 +19,7 @@ namespace Jinx::Impl
 		static inline bool logBytecode = false;
 		static inline LogFn logFn = [](LogLevel, const char * logText) { printf("%s", logText); };
 		static inline std::mutex logMutex;
+		static inline std::function<void(LogLevel, const char *, size_t)> logBytesFn;
 	};
 
 	inline_t void LogWrite(LogLevel level, const char * format, ...)
@@ -61,9 +62,28 @@ namespace Jinx::Impl
 		va_end(argptr);
 	}
 
+	inline_t void LogWriteBytes(LogLevel level, const String & text)
+	{
+		std::unique_lock<std::mutex> lock(Log::logMutex);
+		if (!Log::enableLogging) return;
+		if (Log::logBytesFn) {
+			Log::logBytesFn(level, text.data(), text.size());
+		} else {
+			// The legacy C-string logger cannot represent NUL. Escape those bytes
+			// instead of dropping all subsequent text; all non-NUL bytes are kept.
+			String escaped;
+			for (char c : text) {
+				if (c == '\0') escaped += "\\0";
+				else escaped += c;
+			}
+			Log::logFn(level, escaped.c_str());
+		}
+	}
+
 	inline_t void InitializeLogging(const GlobalParams & params)
 	{
 		Log::enableLogging = params.enableLogging;
+		Log::logBytesFn = params.logBytesFn;
 		if (Log::enableLogging)
 		{
 			if (params.logFn)

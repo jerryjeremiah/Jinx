@@ -23,9 +23,7 @@ namespace Jinx::Impl
 		else
 		{
 			auto str = var.GetString();
-			auto cstr = str.c_str();
-			if (cstr)
-				LogWrite(level, cstr);
+			LogWriteBytes(level, str);
 		}
 	}
 

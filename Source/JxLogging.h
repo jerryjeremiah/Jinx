@@ -20,6 +20,7 @@ namespace Jinx::Impl
 
 	void LogWrite(LogLevel level, const char * format, ...);
 	void LogWriteLine(LogLevel level, const char * format, ...);
+	void LogWriteBytes(LogLevel level, const String & text);
 
 } // namespace Jinx::Impl
 
