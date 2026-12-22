@@ -15,7 +15,13 @@ Copyright (c) 2016 James Boer
 namespace Jinx
 {
 	class Variant;
-	using Collection = std::map<Variant, Variant, std::less<Variant>, Allocator<std::pair<const Variant, Variant>>>;
+	// Collection keys require a strict weak ordering across all supported types.
+	// This deliberately does not change the language's comparison operators.
+	struct CollectionKeyLess
+	{
+		bool operator()(const Variant & left, const Variant & right) const;
+	};
+	using Collection = std::map<Variant, Variant, CollectionKeyLess, Allocator<std::pair<const Variant, Variant>>>;
 	using CollectionPtr = std::shared_ptr<Collection>;
 	using CollectionItr = Collection::iterator;
 	using CollectionItrPair = std::pair<CollectionItr, CollectionPtr>;

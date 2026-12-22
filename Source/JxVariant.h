@@ -211,8 +211,8 @@ namespace Jinx
 	bool operator < (const Variant & left, const Variant & right);
 	bool operator <= (const Variant & left, const Variant & right);
 	inline bool operator != (const Variant & left, const Variant & right) { return (left == right) ? false : true; }
-	inline bool operator > (const Variant & left, const Variant & right) { return (left <= right) ? false : true; }
-	inline bool operator >= (const Variant & left, const Variant & right) { return (left < right) ? false : true; }
+	inline bool operator > (const Variant & left, const Variant & right) { return right < left; }
+	inline bool operator >= (const Variant & left, const Variant & right) { return right <= left; }
 
 	// Variant operator <, <=, >, >= type validation
 	bool ValidateValueComparison(const Variant & left, const Variant & right);

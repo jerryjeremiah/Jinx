@@ -574,6 +574,63 @@ namespace Jinx
 		return v.GetValType();
 	}
 
+	// Compare an int64_t with a double exactly, without narrowing the integer
+	// to double (which loses adjacent keys above 2^53). NaNs sort last.
+	inline_t int CompareCollectionIntegerNumber(int64_t integer, double number)
+	{
+		if (std::isnan(number)) return -1;
+		constexpr double upper = 9223372036854775808.0; // 2^63
+		if (number >= upper) return -1;
+		if (number < -upper) return 1;
+		const auto integral = static_cast<int64_t>(number); // now in range
+		if (integer < integral) return -1;
+		if (integer > integral) return 1;
+		const auto converted = static_cast<double>(integral);
+		if (converted < number) return -1;
+		if (converted > number) return 1;
+		return 0;
+	}
+
+	inline_t bool CollectionKeyLess::operator()(const Variant & left, const Variant & right) const
+	{
+		const auto lt = left.GetType();
+		const auto rt = right.GetType();
+		if (left.IsNumericType() && right.IsNumericType())
+		{
+			if (left.IsInteger())
+			{
+				if (right.IsInteger()) return left.GetInteger() < right.GetInteger();
+				return CompareCollectionIntegerNumber(left.GetInteger(), right.GetNumber()) < 0;
+			}
+			if (right.IsInteger()) return CompareCollectionIntegerNumber(right.GetInteger(), left.GetNumber()) > 0;
+			const double a = left.GetNumber(), b = right.GetNumber();
+			if (std::isnan(a)) return false;
+			if (std::isnan(b)) return true;
+			return a < b;
+		}
+		// Number and Integer share the same ordering category. Other valid
+		// key types keep distinct categories and cannot overwrite one another.
+		const auto rank = [](ValueType type) {
+			return type == ValueType::Integer ? ValueType::Number : type;
+		};
+		if (rank(lt) != rank(rt)) return rank(lt) < rank(rt);
+		switch (lt)
+		{
+			case ValueType::Boolean: return left.GetBoolean() < right.GetBoolean();
+			case ValueType::String: return left.GetString() < right.GetString();
+			case ValueType::Guid: {
+				const auto a = left.GetGuid(), b = right.GetGuid();
+				if (a.data1 != b.data1) return a.data1 < b.data1;
+				if (a.data2 != b.data2) return a.data2 < b.data2;
+				if (a.data3 != b.data3) return a.data3 < b.data3;
+				return std::memcmp(a.data4, b.data4, sizeof(a.data4)) < 0;
+			}
+			// Unsupported key types are rejected by the VM. Equivalent keys
+			// within those categories also maintain a strict weak ordering.
+			default: return false;
+		}
+	}
+
 	inline_t bool Variant::IsKeyType() const
 	{
 		switch (m_type)
@@ -971,16 +1028,18 @@ namespace Jinx
 			}
 			case ValueType::Number:
 			{
+				if (!right.IsNumericType()) return false;
+				if (std::isnan(left.GetNumber())) return false;
+				if (right.IsInteger())
+					return CompareCollectionIntegerNumber(right.GetInteger(), left.GetNumber()) == 0;
 				return left.GetNumber() == right.GetNumber();
 			}
 			case ValueType::Integer:
 			{
-				if (!right.IsNumericType())
-					return false;
+				if (!right.IsNumericType()) return false;
 				if (right.IsNumber())
-					return left.GetNumber() == right.GetNumber();
-				else
-					return left.GetInteger() == right.GetInteger();
+					return !std::isnan(right.GetNumber()) && CompareCollectionIntegerNumber(left.GetInteger(), right.GetNumber()) == 0;
+				return left.GetInteger() == right.GetInteger();
 			}
 			case ValueType::Boolean:
 			{
@@ -1062,18 +1121,18 @@ namespace Jinx
 			}
 			case ValueType::Number:
 			{
-				if (!right.IsNumericType())
-					break;
+				if (!right.IsNumericType()) break;
+				if (std::isnan(left.GetNumber())) return false;
+				if (right.IsInteger())
+					return CompareCollectionIntegerNumber(right.GetInteger(), left.GetNumber()) > 0;
 				return left.GetNumber() < right.GetNumber();
 			}
 			case ValueType::Integer:
 			{
-				if (!right.IsNumericType())
-					break;
+				if (!right.IsNumericType()) break;
 				if (right.IsNumber())
-					return left.GetNumber() < right.GetNumber();
-				else
-					return left.GetInteger() < right.GetInteger();
+					return !std::isnan(right.GetNumber()) && CompareCollectionIntegerNumber(left.GetInteger(), right.GetNumber()) < 0;
+				return left.GetInteger() < right.GetInteger();
 			}
 			case ValueType::Boolean:
 			{
@@ -1151,18 +1210,18 @@ namespace Jinx
 			}
 			case ValueType::Number:
 			{
-				if (!right.IsNumericType())
-					break;
+				if (!right.IsNumericType()) break;
+				if (std::isnan(left.GetNumber())) return false;
+				if (right.IsInteger())
+					return CompareCollectionIntegerNumber(right.GetInteger(), left.GetNumber()) >= 0;
 				return left.GetNumber() <= right.GetNumber();
 			}
 			case ValueType::Integer:
 			{
-				if (!right.IsNumericType())
-					break;
+				if (!right.IsNumericType()) break;
 				if (right.IsNumber())
-					return left.GetNumber() <= right.GetNumber();
-				else
-					return left.GetInteger() <= right.GetInteger();
+					return !std::isnan(right.GetNumber()) && CompareCollectionIntegerNumber(left.GetInteger(), right.GetNumber()) <= 0;
+				return left.GetInteger() <= right.GetInteger();
 			}
 			case ValueType::Boolean:
 			{
@@ -1172,7 +1231,7 @@ namespace Jinx
 			}
 			case ValueType::String:
 			{
-				if (!right.IsNumericType())
+				if (!right.IsString())
 					break;
 				return left.GetString() <= right.GetString();
 			}
