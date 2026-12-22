@@ -144,6 +144,13 @@ namespace Jinx::Impl
 		Opcode opcode;
 		do
 		{
+			// A native callback may have returned after being cancelled; do
+			// not execute subsequent instructions or make further host calls.
+			if (CommonData::globalParams.shouldInterruptFn && CommonData::globalParams.shouldInterruptFn())
+			{
+				Error("Execution interrupted.");
+				return false;
+			}
 			// Check instruction count before altering the script state
 			++tickInstCount;
 			if (tickInstCount >= maxInstCount)

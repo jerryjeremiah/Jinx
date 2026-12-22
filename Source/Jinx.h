@@ -476,6 +476,8 @@ namespace Jinx
 		uint32_t maxInstructions = 2000;
 		/// Maximum total script instrunctions
 		bool errorOnMaxInstrunctions = true;
+		/// Optional host cancellation check, evaluated before each VM instruction.
+		bool (*shouldInterruptFn)() = nullptr;
 	};
 
 	/// Get Jinx version in string form for easier display
