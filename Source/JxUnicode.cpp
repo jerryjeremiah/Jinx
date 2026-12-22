@@ -174,6 +174,9 @@ namespace Jinx::Impl
 			return;
 		}
 
+		*utf32CodePoint = 0xFFFD;
+		*numCharsOut = 1;
+
 		// Check for single-digit code points - simple conversion
 		if (utf16In[0] < 0xD800 || utf16In[0] > 0xDFFF)
 		{
@@ -240,11 +243,14 @@ namespace Jinx::Impl
 	inline_t size_t GetUtf8CharSize(const char * utf8Str)
 	{
 		// Validate parameter
-		if (!(utf8Str && utf8Str[0] != 0))
+		if (!utf8Str)
 		{
 			LogWriteLine(LogLevel::Error, "Invalid character value passed to GetUtf8CharSize()");
 			return 1;
 		}
+
+		// U+0000 is a valid character in length-delimited Jinx strings.
+		if (utf8Str[0] == 0) return 1;
 
 		// Retrieve UTF-8 character size from lookup table
 		unsigned char c = utf8Str[0];
@@ -269,13 +275,13 @@ namespace Jinx::Impl
 		char16_t outBuffer[3];
 		char32_t utf32CodePoint;
 		size_t numOut;
-		while (*cInStr != 0)
+		while (cInStr < cInStrEnd)
 		{
 			Impl::ConvertUtf8ToUtf32(cInStr, (uint32_t)(cInStrEnd - cInStr), &utf32CodePoint, &numOut);
 			cInStr += numOut;
 			Impl::ConvertUtf32ToUtf16(utf32CodePoint, outBuffer, std::size(outBuffer), &numOut);
 			outBuffer[numOut] = 0;
-			outString += outBuffer;
+			outString.append(outBuffer, numOut);
 		}
 		return outString;
 	}
@@ -289,13 +295,13 @@ namespace Jinx::Impl
 		char outBuffer[5];
 		char32_t utf32CodePoint = 0;
 		size_t numOut = 0;
-		while (*cInStr != 0)
+		while (cInStr < cInStrEnd)
 		{
 			Impl::ConvertUtf16ToUtf32(cInStr, (uint32_t)(cInStrEnd - cInStr), &utf32CodePoint, &numOut);
 			cInStr += numOut;
 			Impl::ConvertUtf32ToUtf8(utf32CodePoint, outBuffer, std::size(outBuffer), &numOut);
 			outBuffer[numOut] = 0;
-			outString += outBuffer;
+			outString.append(outBuffer, numOut);
 		}
 		return outString;
 	}
@@ -311,7 +317,7 @@ namespace Jinx::Impl
 			outString.reserve(utf8Str.size());
 			char32_t utf32CodePoint = 0;
 			size_t numOut = 0;
-			while (*cInStr != 0)
+			while (cInStr < cInStrEnd)
 			{
 				Impl::ConvertUtf8ToUtf32(cInStr, (uint32_t)(cInStrEnd - cInStr), &utf32CodePoint, &numOut);
 				cInStr += numOut;
@@ -321,7 +327,8 @@ namespace Jinx::Impl
 		}
 		else
 		{
-			return reinterpret_cast<const wchar_t *>(ConvertUtf8ToUtf16(utf8Str).c_str());
+			const auto utf16 = ConvertUtf8ToUtf16(utf8Str);
+			return WString(reinterpret_cast<const wchar_t *>(utf16.data()), utf16.size());
 		}
 	}
 
@@ -330,23 +337,24 @@ namespace Jinx::Impl
 		// Compile-time check to determine size of wchar_t, and perform appropriate UTF-16 or UTF-32 conversion
 		if constexpr (sizeof(wchar_t) == 4)
 		{
-			auto cInStr = reinterpret_cast<const char32_t *>(wStr.c_str());
+			auto cInStr = wStr.data();
+			const auto end = cInStr + wStr.size();
 			String outString;
 			outString.reserve(wStr.size());
 			char outBuffer[5] = { 0, 0, 0, 0, 0 };
 			size_t numOut = 0;
-			while (*cInStr != 0)
+			while (cInStr < end)
 			{
-				Impl::ConvertUtf32ToUtf8(*cInStr, outBuffer, std::size(outBuffer), &numOut);
+				Impl::ConvertUtf32ToUtf8(static_cast<char32_t>(*cInStr), outBuffer, std::size(outBuffer), &numOut);
 				outBuffer[numOut] = 0;
 				++cInStr;
-				outString += outBuffer;
+				outString.append(outBuffer, numOut);
 			}
 			return outString;
 		}
 		else
 		{
-			return ConvertUtf16ToUtf8(reinterpret_cast<const char16_t *>(wStr.c_str()));
+			return ConvertUtf16ToUtf8(StringU16(reinterpret_cast<const char16_t *>(wStr.data()), wStr.size()));
 		}
 	}
 
@@ -448,6 +456,16 @@ namespace Jinx::Impl
 		return FoldCase(source.data(), source.data() + source.size());
 	}
 
+	inline_t size_t GetBoundedUtf8CharSize(const char * curr, const char * end)
+	{
+		if (curr >= end) return 0;
+		size_t count = GetUtf8CharSize(curr);
+		if (count == 0 || count > static_cast<size_t>(end - curr)) return 1;
+		for (size_t i = 1; i < count; ++i)
+			if ((static_cast<unsigned char>(curr[i]) & 0xC0) != 0x80) return 1;
+		return count;
+	}
+
 	inline_t const char * GetUtf8CstrByIndex(const String & source, int64_t index)
 	{
 		size_t idx = static_cast<size_t>(index);
@@ -461,7 +479,7 @@ namespace Jinx::Impl
 		size_t i = 1;
 		while (cstr < end && i < idx)
 		{
-			cstr += GetUtf8CharSize(cstr);
+			cstr += GetBoundedUtf8CharSize(cstr, end);
 			++i;
 		}
 		return cstr;
@@ -474,7 +492,7 @@ namespace Jinx::Impl
 		size_t count = 0;
 		while (cstr < end)
 		{
-			cstr += GetUtf8CharSize(cstr);
+			cstr += GetBoundedUtf8CharSize(cstr, end);
 			++count;
 		}
 		return count;
@@ -485,7 +503,7 @@ namespace Jinx::Impl
 		const char * srcCurr = GetUtf8CstrByIndex(source, index);
 		if (srcCurr == nullptr)
 			return std::optional<String>();
-		size_t charCount = GetUtf8CharSize(srcCurr);
+		size_t charCount = GetBoundedUtf8CharSize(srcCurr, source.data() + source.size());
 		String out;
 		for (size_t i = 0; i < charCount; ++i)
 			out += srcCurr[i];
@@ -503,7 +521,7 @@ namespace Jinx::Impl
 		const char * srcEnd = GetUtf8CstrByIndex(source, range.second);
 		if (srcCurr == nullptr || srcEnd == nullptr)
 			return std::optional<String>();
-		srcEnd += GetUtf8CharSize(srcEnd);
+		srcEnd += GetBoundedUtf8CharSize(srcEnd, source.data() + source.size());
 		String out;
 		out.reserve(range.second - range.first + 1);
 		while (srcCurr < srcEnd)
@@ -531,14 +549,14 @@ namespace Jinx::Impl
 				const char * srcEnd = srcCurr + source.size();
 				while (srcCurr < srcEnd)
 				{
-					size_t charCount = GetUtf8CharSize(srcCurr);
+					size_t charCount = GetBoundedUtf8CharSize(srcCurr, srcEnd);
 					for (size_t i = 0; i < charCount; ++i)
 					{
 						out += *srcCurr;
 						++srcCurr;
 					}
 				}
-				size_t size = GetUtf8CharSize(destCurr);
+				size_t size = GetBoundedUtf8CharSize(destCurr, destEnd);
 				destCurr += size;
 			}
 			else
@@ -574,7 +592,7 @@ namespace Jinx::Impl
 				const char * srcEnd = srcCurr + source.size();
 				while (srcCurr < srcEnd)
 				{
-					size_t charCount = GetUtf8CharSize(srcCurr);
+					size_t charCount = GetBoundedUtf8CharSize(srcCurr, srcEnd);
 					for (size_t i = 0; i < charCount; ++i)
 					{
 						out += *srcCurr;
@@ -584,7 +602,7 @@ namespace Jinx::Impl
 				size_t rangeCount = range.second - range.first + 1;
 				for (size_t i = 0; i < rangeCount; ++i)
 				{
-					size_t size = GetUtf8CharSize(destCurr);
+					size_t size = GetBoundedUtf8CharSize(destCurr, destEnd);
 					destCurr += size;
 				}
 			}

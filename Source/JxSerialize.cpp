@@ -18,13 +18,13 @@ namespace Jinx::Impl
 		{
 			char buffer[1024];
 			m_buffer->Read(&m_pos, buffer, length + 1);
-			*val = buffer;
+			val->assign(buffer, length);
 		}
 		else
 		{
 			char * buffer = (char *)MemAllocate(length + 2);
 			m_buffer->Read(&m_pos, buffer, length + 1);
-			*val = buffer;
+			val->assign(buffer, length);
 			MemFree(buffer, length + 1);
 		}
 	}
