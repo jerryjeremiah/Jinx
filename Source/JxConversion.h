@@ -24,7 +24,39 @@ namespace Jinx::Impl
 	inline String NullToString() { return String("null"); }
 
 	// Number conversions
-	inline int64_t NumberToInteger(double value) { return static_cast<int64_t>(value); }
+	inline bool NumberToInteger(double value, int64_t * result)
+	{
+		constexpr double limit = 9223372036854775808.0;
+		if (!std::isfinite(value) || value < -limit || value >= limit)
+			return false;
+		*result = static_cast<int64_t>(value);
+		return true;
+	}
+
+	// Portable checked integer arithmetic (including MSVC).
+	inline bool CheckedAdd(int64_t a, int64_t b, int64_t & result)
+	{
+		if ((b > 0 && a > std::numeric_limits<int64_t>::max() - b) ||
+			(b < 0 && a < std::numeric_limits<int64_t>::min() - b)) return false;
+		result = a + b;
+		return true;
+	}
+	inline bool CheckedSubtract(int64_t a, int64_t b, int64_t & result)
+	{
+		if ((b > 0 && a < std::numeric_limits<int64_t>::min() + b) ||
+			(b < 0 && a > std::numeric_limits<int64_t>::max() + b)) return false;
+		result = a - b;
+		return true;
+	}
+	inline bool CheckedMultiply(int64_t a, int64_t b, int64_t & result)
+	{
+		constexpr auto min = std::numeric_limits<int64_t>::min();
+		constexpr auto max = std::numeric_limits<int64_t>::max();
+		if (a > 0 && ((b > 0 && a > max / b) || (b < 0 && b < min / a))) return false;
+		if (a < 0 && ((b > 0 && a < min / b) || (b < 0 && a < max / b))) return false;
+		result = a * b;
+		return true;
+	}
 	inline bool NumberToBoolean(double value) { return value != 0.0f ? true : false; }
 	inline String NumberToString(double value)
 	{

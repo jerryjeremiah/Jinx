@@ -245,6 +245,7 @@ namespace Jinx::Impl
 					return false;
 				}
 				op2 -= op1;
+				if (op2.IsNull()) { Error("Integer overflow"); return false; }
 				Push(op2);
 			}
 			break;
@@ -414,6 +415,7 @@ namespace Jinx::Impl
 					return false;
 				}
 				op2 += op1;
+				if (op2.IsNull()) { Error("Integer overflow"); return false; }
 				Push(op2);
 			}
 			break;
@@ -526,6 +528,7 @@ namespace Jinx::Impl
 						incBy = 1;
 				}
 				loopVal += incBy;
+				if (loopVal.IsNull()) { Error("Integer loop counter overflow"); return false; }
 				m_stack[top - 2] = loopVal;
 				auto incVal = incBy.GetNumber();
 				if (incVal > 0)
@@ -597,6 +600,7 @@ namespace Jinx::Impl
 					return false;
 				}
 				auto result = op1 * -1;
+				if (result.IsNull()) { Error("Integer negation overflow"); return false; }
 				Push(result);
 			}
 			break;

@@ -75,7 +75,9 @@ case a project wishes to target macOS clients earlier than 10.14.
 #include <string>
 #include <cstddef>
 #include <limits>
+#include <cmath>
 #include <cstring>
+#include <cerrno>
 #include <cassert>
 #include <cstdint>
 #ifdef JINX_USE_ANY

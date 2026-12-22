@@ -68,12 +68,12 @@ namespace Jinx::Impl
 	inline_t bool StringToBoolean(const String & inValue, bool * outValue)
 	{
 		assert(outValue);
-		if (strcmp(inValue.c_str(), "true") == 0)
+		if (inValue == "true")
 		{
 			*outValue = true;
 			return true;
 		}
-		else if (strcmp(inValue.c_str(), "false") == 0)
+		else if (inValue == "false")
 		{
 			*outValue = false;
 			return true;
@@ -91,13 +91,13 @@ namespace Jinx::Impl
 			String s = value;
 			std::replace(s.begin(), s.end(), ',', '.');
 			auto result = std::from_chars(s.data(), s.data() + s.size(), *outValue);
-			if (result.ptr == s.data() + s.size())
+			if (result.ec == std::errc() && result.ptr == s.data() + s.size())
 				return true;
 		}
 		else
 		{
 			auto result = std::from_chars(value.data(), value.data() + value.size(), *outValue);
-			if (result.ptr == value.data() + value.size())
+			if (result.ec == std::errc() && result.ptr == value.data() + value.size())
 				return true;
 		}
 		return false;
@@ -107,18 +107,18 @@ namespace Jinx::Impl
 		{
 			String s = value;
 			std::replace(s.begin(), s.end(), ',', '.');
-			std::istringstream istr(s.c_str());
+			std::istringstream istr(std::string(s.data(), s.size()));
 			istr.imbue(std::locale::classic());
 			istr >> *outValue;
-			if (istr.fail())
+			if (istr.fail() || !istr.eof())
 				return false;
 		}
 		else
 		{
-			std::istringstream istr(value.c_str());
+			std::istringstream istr(std::string(value.data(), value.size()));
 			istr.imbue(std::locale::classic());
 			istr >> *outValue;
-			if (istr.fail())
+			if (istr.fail() || !istr.eof())
 				return false;
 		}
 		return true;
@@ -130,13 +130,14 @@ namespace Jinx::Impl
 		assert(outValue);
 #ifdef JINX_USE_FROM_CHARS
 		auto result = std::from_chars(value.data(), value.data() + value.size(), *outValue);
-		if (result.ptr == value.data() + value.size())
+		if (result.ec == std::errc() && result.ptr == value.data() + value.size())
 			return true;
 		return false;
 #else
 		char * endPtr;
+		errno = 0;
 		*outValue = strtoll(value.data(), &endPtr, 10);
-		if (endPtr != (value.data() + value.size()))
+		if (errno == ERANGE || endPtr == value.data() || endPtr != (value.data() + value.size()))
 			return false;
 		return true;
 #endif
@@ -205,6 +206,13 @@ namespace Jinx::Impl
 	inline_t bool StringToGuid(const String & value, Guid * outValue)
 	{
 		assert(outValue);
+		if (value.size() != 36) return false;
+		for (size_t i = 0; i < value.size(); ++i) {
+			const char c = value[i];
+			if (i == 8 || i == 13 || i == 18 || i == 23) {
+				if (c != '-') return false;
+			} else if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'))) return false;
+		}
 		Guid guid;
 		unsigned long p0;
 		unsigned int p1, p2, p3, p4, p5, p6, p7, p8, p9, p10;
@@ -277,13 +285,13 @@ namespace Jinx::Impl
 		Guid guid;
 		if (StringToGuid(value, &guid))
 			return guid;
-		int64_t integer;
+		int64_t integer = 0;
 		if (StringToInteger(value, &integer))
 			return integer;
-		double number;
+		double number = 0.0;
 		if (StringToNumber(value, &number, format))
 			return number;
-		bool boolean;
+		bool boolean = false;
 		if (StringToBoolean(value, &boolean))
 			return boolean;
 		return value;

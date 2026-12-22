@@ -70,7 +70,7 @@ namespace Jinx
 				++m_number;
 				break;
 			case ValueType::Integer:
-				++m_integer;
+				if (!Impl::CheckedAdd(m_integer, 1, m_integer)) SetNull();
 				break;
 			case ValueType::CollectionItr:
 				++m_collectionItrPair.first;
@@ -89,7 +89,8 @@ namespace Jinx
 				m_number += right.GetNumber();
 				break;
 			case ValueType::Integer:
-				m_integer += right.GetInteger();
+				if (right.IsNumber()) SetNumber(static_cast<double>(m_integer) + right.GetNumber());
+				else if (!Impl::CheckedAdd(m_integer, right.GetInteger(), m_integer)) SetNull();
 				break;
 			case ValueType::String:
 				m_string += right.GetString();
@@ -108,7 +109,7 @@ namespace Jinx
 				--m_number;
 				break;
 			case ValueType::Integer:
-				--m_integer;
+				if (!Impl::CheckedSubtract(m_integer, 1, m_integer)) SetNull();
 				break;
 			default:
 				break;
@@ -124,7 +125,8 @@ namespace Jinx
 				m_number -= right.GetNumber();
 				break;
 			case ValueType::Integer:
-				m_integer -= right.GetInteger();
+				if (right.IsNumber()) SetNumber(static_cast<double>(m_integer) - right.GetNumber());
+				else if (!Impl::CheckedSubtract(m_integer, right.GetInteger(), m_integer)) SetNull();
 				break;
 			default:
 				break;
@@ -178,8 +180,16 @@ namespace Jinx
 				switch (type)
 				{
 					case ValueType::Integer:
-						SetInteger(Impl::NumberToInteger(m_number));
+					{
+						int64_t integer;
+						if (!Impl::NumberToInteger(m_number, &integer)) {
+							Impl::LogWriteLine(LogLevel::Error, "Number is out of integer range");
+							SetNull();
+							return false;
+						}
+						SetInteger(integer);
 						return true;
+					}
 					case ValueType::Boolean:
 						SetBoolean(Impl::NumberToBoolean(m_number));
 						return true;
@@ -233,7 +243,7 @@ namespace Jinx
 				{
 					case ValueType::Number:
 					{
-						double number;
+						double number = 0.0;
 						if (!Impl::StringToNumber(m_string, &number))
 						{
 							Impl::LogWriteLine(LogLevel::Error, "Error converting string %s to number", m_string.c_str());
@@ -245,7 +255,7 @@ namespace Jinx
 					}
 					case ValueType::Integer:
 					{
-						int64_t integer;
+						int64_t integer = 0;
 						if (!Impl::StringToInteger(m_string, &integer))
 						{
 							Impl::LogWriteLine(LogLevel::Error, "Error converting string %s to integer", m_string.c_str());
@@ -257,7 +267,7 @@ namespace Jinx
 					}
 					case ValueType::Boolean:
 					{
-						bool boolean;
+						bool boolean = false;
 						if (!Impl::StringToBoolean(m_string, &boolean))
 						{
 							Impl::LogWriteLine(LogLevel::Error, "Error converting string %s to boolean", m_string.c_str());
@@ -839,7 +849,12 @@ namespace Jinx
 		if (left.GetType() == ValueType::Integer && right.GetType() == ValueType::Integer)
 		{
 			Variant result;
-			result.SetInteger(left.GetInteger() + right.GetInteger());
+			int64_t integer;
+			if (!Impl::CheckedAdd(left.GetInteger(), right.GetInteger(), integer)) {
+				Impl::LogWriteLine(LogLevel::Error, "Integer overflow");
+				return Variant();
+			}
+			result.SetInteger(integer);
 			return result;
 		}
 		else
@@ -865,7 +880,12 @@ namespace Jinx
 		if (left.GetType() == ValueType::Integer && right.GetType() == ValueType::Integer)
 		{
 			Variant result;
-			result.SetInteger(left.GetInteger() - right.GetInteger());
+			int64_t integer;
+			if (!Impl::CheckedSubtract(left.GetInteger(), right.GetInteger(), integer)) {
+				Impl::LogWriteLine(LogLevel::Error, "Integer overflow");
+				return Variant();
+			}
+			result.SetInteger(integer);
 			return result;
 		}
 		else
@@ -891,7 +911,12 @@ namespace Jinx
 		if (left.GetType() == ValueType::Integer && right.GetType() == ValueType::Integer)
 		{
 			Variant result;
-			result.SetInteger(left.GetInteger() * right.GetInteger());
+			int64_t integer;
+			if (!Impl::CheckedMultiply(left.GetInteger(), right.GetInteger(), integer)) {
+				Impl::LogWriteLine(LogLevel::Error, "Integer overflow");
+				return Variant();
+			}
+			result.SetInteger(integer);
 			return result;
 		}
 		else
@@ -919,6 +944,10 @@ namespace Jinx
 			Variant result;
 			int64_t l = left.GetInteger();
 			int64_t r = right.GetInteger();
+			if (r == 0 || (l == std::numeric_limits<int64_t>::min() && r == -1)) {
+				Impl::LogWriteLine(LogLevel::Error, "Integer division by zero or overflow");
+				return Variant();
+			}
 			if (l % r == 0)
 				result.SetInteger(l / r);
 			else
@@ -928,6 +957,7 @@ namespace Jinx
 		else
 		{
 			Variant result;
+			if (right.GetNumber() == 0.0) return Variant();
 			result.SetNumber(left.GetNumber() / right.GetNumber());
 			return result;
 		}
@@ -935,12 +965,14 @@ namespace Jinx
 
 	inline_t Variant operator % (const Variant & left, const Variant & right)
 	{
+		if (!left.IsNumericType() || !right.IsNumericType() || right.GetNumber() == 0.0) return Variant();
 		// Handle floating-point numbers with fmod function
 		if (left.GetType() == ValueType::Number || right.GetType() == ValueType::Number)
 		{
 			auto l = left.GetNumber();
 			auto r = right.GetNumber();
-			return fmod(fmod(l, r) + r, r);
+			auto rem = std::fmod(l, r);
+			return (rem != 0.0 && (rem < 0) != (r < 0)) ? rem + r : rem;
 		}
 
 		// Check for non-integer types, especially since co-erced right values will be zero
@@ -958,7 +990,9 @@ namespace Jinx
 		// Return result from integer mod operation
 		auto l = left.GetInteger();
 		auto r = right.GetInteger();
-		return ((l % r) + r) % r;
+		if (r == -1) return int64_t(0); // INT64_MIN % -1 is undefined in C++
+		auto rem = l % r;
+		return (rem != 0 && (rem < 0) != (r < 0)) ? rem + r : rem;
 	}
 
 	inline_t bool operator == (const Variant & left, const Variant & right)
