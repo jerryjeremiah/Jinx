@@ -10,7 +10,7 @@ Copyright (c) 2017 James Boer
 using namespace Jinx;
 
 // Disable false positive warning regarding encoding non-ASCII characters in source
-#ifdef JINX_WINDOWS
+#ifdef _MSC_VER
 #pragma warning( disable : 4566 )
 #endif
 

@@ -11,7 +11,7 @@ Copyright (c) 2016 James Boer
 
 #include "Jinx.h"
 
-#ifdef JINX_WINDOWS
+#ifdef _MSC_VER
 #pragma warning(push)
 #pragma warning(disable : 4530) // Silence warnings if exceptions are disabled
 #endif
@@ -45,7 +45,7 @@ Copyright (c) 2016 James Boer
 #include <sstream>
 #endif
 
-#ifdef JINX_WINDOWS
+#ifdef _MSC_VER
 #pragma warning(pop)
 #endif
 

@@ -47,6 +47,9 @@ by James Boer, and distributed under the MIT license.
 #if defined(_WIN32) || defined(_WIN64)
 #define JINX_WINDOWS
 #define JINX_USE_FROM_CHARS
+#endif
+
+#ifdef _MSC_VER
 #pragma warning(push)
 #pragma warning(disable : 4530) // Silence warnings if exceptions are disabled
 #endif
@@ -82,7 +85,7 @@ case a project wishes to target macOS clients earlier than 10.14.
 #include <any>
 #endif
 
-#ifdef JINX_WINDOWS
+#ifdef _MSC_VER
 #pragma warning(pop)
 #endif
 
