@@ -198,3 +198,46 @@ TEST_CASE("Test Unicode", "[Unicode]")
 
 }
 
+
+#ifndef USE_HEADER_ONLY_LIB
+#include "../../Source/JxInternal.h"
+#endif
+
+TEST_CASE("Test counted Unicode conversions and character operations", "[Unicode][BinaryStringRegression]")
+{
+	auto runtime = TestCreateRuntime();
+
+	SECTION("Test UTF-8, UTF-16 and wide strings with embedded NUL")
+	{
+		const String text = String(u8"A\u00e9", 3) + String(1, '\0') + String(u8"\U0001f600Z");
+		const Variant value(text);
+		const StringU16 utf16 = value.GetStringU16();
+		const WString wide = value.GetWString();
+		REQUIRE(utf16.size() == 6);
+		REQUIRE(utf16[2] == 0);
+		REQUIRE(wide.size() >= 5);
+		REQUIRE(wide[2] == 0);
+		REQUIRE(Variant(utf16).GetString() == text);
+		REQUIRE(Variant(wide).GetString() == text);
+		REQUIRE(Variant(String()).GetStringU16().empty());
+		REQUIRE(Variant(String()).GetWString().empty());
+	}
+
+	SECTION("Test indexing and replacement in a counted string")
+	{
+		const String text = String(u8"A\u00e9", 3) + String(1, '\0') + String(u8"\U0001f600Z");
+		auto character = Impl::GetUtf8CharByIndex(text, 3);
+		REQUIRE(character.has_value());
+		REQUIRE(*character == String(1, '\0'));
+		auto range = Impl::GetUtf8CharsByRange(text, {2, 4});
+		const String expected = String(u8"\u00e9") + String(1, '\0') + String(u8"\U0001f600");
+		REQUIRE(range.has_value());
+		REQUIRE(*range == expected);
+		auto replaced = Impl::ReplaceUtf8CharAtIndex(text, String("B"), 3);
+		REQUIRE(replaced.has_value());
+		REQUIRE(*replaced == u8"A\u00e9B\U0001f600Z");
+		auto rangeReplaced = Impl::ReplaceUtf8CharsAtRange(text, String("BC"), {2, 4});
+		REQUIRE(rangeReplaced.has_value());
+		REQUIRE(*rangeReplaced == "ABCZ");
+	}
+}

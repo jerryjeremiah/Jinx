@@ -366,3 +366,27 @@ TEST_CASE("Test Strings", "[Strings]")
 	}
 
 }
+
+#ifndef USE_HEADER_ONLY_LIB
+#include "../../Source/JxInternal.h"
+#endif
+
+TEST_CASE("Test binary string serialization preserves contents", "[Strings][BinaryStringRegression]")
+{
+	auto runtime = TestCreateRuntime();
+	String longText(1500, 'a');
+	longText[750] = '\0';
+	const String samples[] = {String(), String("hello"), String("a\0b", 3), String(1, '\0'), longText};
+	for (const auto & original : samples)
+	{
+		auto buffer = CreateBuffer();
+		Impl::BinaryWriter writer(buffer);
+		writer.Write(original);
+		Impl::BinaryReader reader(buffer);
+		String result;
+		reader.Read(&result);
+		REQUIRE(result.size() == original.size());
+		REQUIRE(result == original);
+		REQUIRE(reader.Tell() == buffer->Size());
+	}
+}
