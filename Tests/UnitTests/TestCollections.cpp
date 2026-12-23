@@ -10,6 +10,20 @@ Copyright (c) 2017 James Boer
 using namespace Jinx;
 
 
+TEST_CASE("Test leading whitespace in table conversion", "[Collections][BytecodeRegression]")
+{
+	auto runtime = TestCreateRuntime();
+	Variant table("  Name,Count\nItem,2\n");
+	REQUIRE(table.ConvertTo(ValueType::Collection));
+	auto collection = table.GetCollection();
+	REQUIRE(collection);
+	REQUIRE(collection->size() == 1);
+	REQUIRE(collection->find(Variant("Item")) != collection->end());
+	auto row = collection->at(Variant("Item")).GetCollection();
+	REQUIRE(row);
+	REQUIRE(row->at(Variant("Count")).GetInteger() == 2);
+}
+
 TEST_CASE("Test Collections", "[Collections]")
 {
 	SECTION("Test create empty collection")

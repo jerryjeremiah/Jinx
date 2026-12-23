@@ -421,3 +421,65 @@ TEST_CASE("Test Native", "[Native]")
 	}
 
 }
+
+#ifndef USE_HEADER_ONLY_LIB
+#include "../../Source/JxInternal.h"
+#endif
+
+TEST_CASE("Test bytecode metadata and buffer round trips", "[Native][BytecodeRegression]")
+{
+	SECTION("Test debug information table size")
+	{
+		auto runtime = TestCreateRuntime();
+		auto buffer = runtime->Compile("set sample to 1\nset sample to 2\nset sample to 3\n");
+		REQUIRE(buffer);
+		Impl::BytecodeHeader bytecode;
+		REQUIRE(buffer->Size() >= sizeof(bytecode));
+		size_t pos = 0;
+		buffer->Read(&pos, &bytecode, sizeof(bytecode));
+		REQUIRE(bytecode.signature == Impl::BytecodeSignature);
+		REQUIRE(bytecode.dataSize <= buffer->Size() - pos);
+		pos += bytecode.dataSize;
+		Impl::DebugHeader debug;
+		REQUIRE(sizeof(debug) <= buffer->Size() - pos);
+		buffer->Read(&pos, &debug, sizeof(debug));
+		REQUIRE(debug.signature == Impl::DebugSignature);
+		REQUIRE(debug.lineEntryCount > 0);
+		REQUIRE(debug.dataSize == static_cast<size_t>(debug.lineEntryCount) * sizeof(Impl::DebugLineEntry));
+		REQUIRE(debug.dataSize == buffer->Size() - pos);
+	}
+
+	SECTION("Test typed buffer round trip")
+	{
+		auto runtime = TestCreateRuntime();
+		auto buffer = CreateBuffer();
+		Impl::BinaryWriter writer(buffer);
+		writer.Write(uint32_t(1234));
+		writer.Write(uint32_t(5678));
+		Impl::BinaryReader reader(buffer);
+		uint32_t first = 0, second = 0;
+		reader.Read(&first);
+		reader.Read(&second);
+		REQUIRE(first == 1234);
+		REQUIRE(second == 5678);
+		REQUIRE(reader.Tell() == buffer->Size());
+	}
+
+	SECTION("Test allocation accounting for string round trips")
+	{
+		auto runtime = TestCreateRuntime();
+		const auto before = GetMemoryStats().allocatedMemory;
+		{
+			const String original(1500, 'a');
+			auto buffer = CreateBuffer();
+			Impl::BinaryWriter writer(buffer);
+			writer.Write(original);
+			Impl::BinaryReader reader(buffer);
+			String decoded;
+			reader.Read(&decoded);
+			REQUIRE(decoded == original);
+			REQUIRE(reader.Tell() == buffer->Size());
+		}
+		REQUIRE(GetMemoryStats().allocatedMemory == before);
+	}
+}

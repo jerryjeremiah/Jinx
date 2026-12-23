@@ -347,3 +347,19 @@ TEST_CASE("Test Core Library", "[Core]")
 	}
 
 }
+
+TEST_CASE("Test ordinary nested collection output", "[Core][BytecodeRegression]")
+{
+	auto runtime = TestCreateRuntime();
+	auto data = CreateCollection();
+	auto nested = CreateCollection();
+	(*nested)[1] = "second";
+	(*nested)[2] = "third";
+	(*data)[1] = "first";
+	(*data)[2] = Variant(nested);
+	auto library = runtime->GetLibrary("test");
+	REQUIRE(library->RegisterProperty(Visibility::Public, Access::ReadOnly, "nested data", Variant(data)));
+	auto script = TestExecuteScript("import core\nimport test\nwrite nested data\n", runtime);
+	REQUIRE(script);
+	REQUIRE(script->IsFinished());
+}
