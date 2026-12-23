@@ -599,3 +599,41 @@ TEST_CASE("Test Expressions", "[Expressions]")
 		REQUIRE(script->GetLibrary()->GetProperty("y") == false);
 	}
 }
+
+#include <limits>
+
+TEST_CASE("Test representable integer arithmetic near boundaries", "[Expressions][ArithmeticRegression]")
+{
+	auto runtime = TestCreateRuntime();
+	const auto max = std::numeric_limits<int64_t>::max();
+	const auto min = std::numeric_limits<int64_t>::min();
+
+	SECTION("Test exact arithmetic")
+	{
+		REQUIRE((Variant(max - 1) + Variant(1)).GetInteger() == max);
+		REQUIRE((Variant(min + 1) - Variant(1)).GetInteger() == min);
+		REQUIRE((Variant(max / 2) * Variant(2)).GetInteger() == max - 1);
+		REQUIRE((Variant(min / 2) * Variant(2)).GetInteger() == min);
+		REQUIRE((Variant(84) / Variant(2)).GetInteger() == 42);
+		REQUIRE((Variant(85) % Variant(2)).GetInteger() == 1);
+		Variant value(max - 1);
+		++value;
+		REQUIRE(value.GetInteger() == max);
+		--value;
+		REQUIRE(value.GetInteger() == max - 1);
+		value -= Variant(2);
+		REQUIRE(value.GetInteger() == max - 3);
+		value += Variant(3);
+		REQUIRE(value.GetInteger() == max);
+	}
+
+	SECTION("Test interpreter arithmetic and loop")
+	{
+		auto script = TestExecuteScript(
+			"set total to 0\nloop i from 1 to 3\nset total to total + i\nend\n"
+			"set negated to -total\n", runtime);
+		REQUIRE(script);
+		REQUIRE(script->GetVariable("total").GetInteger() == 6);
+		REQUIRE(script->GetVariable("negated").GetInteger() == -6);
+	}
+}

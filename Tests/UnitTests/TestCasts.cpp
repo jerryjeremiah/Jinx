@@ -91,3 +91,62 @@ TEST_CASE("Test Casts", "[Casts]")
 	}
 
 }
+
+#include <limits>
+
+TEST_CASE("Test exact and complete value conversions", "[Casts][ArithmeticRegression]")
+{
+	auto runtime = TestCreateRuntime();
+
+	SECTION("Test exact boundary integer strings")
+	{
+		Variant largest("9223372036854775807");
+		Variant smallest("-9223372036854775808");
+		REQUIRE(largest.ConvertTo(ValueType::Integer));
+		REQUIRE(largest.IsInteger());
+		REQUIRE(largest.GetInteger() == std::numeric_limits<int64_t>::max());
+		REQUIRE(smallest.ConvertTo(ValueType::Integer));
+		REQUIRE(smallest.IsInteger());
+		REQUIRE(smallest.GetInteger() == std::numeric_limits<int64_t>::min());
+	}
+
+	SECTION("Test rejected out-of-range integer strings")
+	{
+		Variant above("9223372036854775808");
+		REQUIRE_FALSE(above.ConvertTo(ValueType::Integer));
+		REQUIRE(above.IsNull());
+		Variant below("-9223372036854775809");
+		REQUIRE_FALSE(below.ConvertTo(ValueType::Integer));
+		REQUIRE(below.IsNull());
+	}
+
+	SECTION("Test rejected incomplete number and integer strings")
+	{
+		Variant number("12.5 apples");
+		REQUIRE_FALSE(number.ConvertTo(ValueType::Number));
+		REQUIRE(number.IsNull());
+		Variant integer("42 apples");
+		REQUIRE_FALSE(integer.ConvertTo(ValueType::Integer));
+		REQUIRE(integer.IsNull());
+	}
+
+	SECTION("Test ordinary number, boolean and GUID conversions")
+	{
+		Variant number(-12.75);
+		REQUIRE(number.ConvertTo(ValueType::Integer));
+		REQUIRE(number.GetInteger() == -12);
+		Variant yes("true");
+		REQUIRE(yes.ConvertTo(ValueType::Boolean));
+		REQUIRE(yes.GetBoolean());
+		Variant no("false");
+		REQUIRE(no.ConvertTo(ValueType::Boolean));
+		REQUIRE_FALSE(no.GetBoolean());
+		Variant guid("06DF8818-07DB-4AAB-9BF6-3365D0F2D4C9");
+		REQUIRE(guid.ConvertTo(ValueType::Guid));
+		REQUIRE(guid.IsGuid());
+		REQUIRE(guid.GetString() == "06DF8818-07DB-4AAB-9BF6-3365D0F2D4C9");
+		Variant invalid("not a guid");
+		REQUIRE_FALSE(invalid.ConvertTo(ValueType::Guid));
+		REQUIRE(invalid.IsNull());
+	}
+}
