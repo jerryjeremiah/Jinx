@@ -10,6 +10,97 @@ Copyright (c) 2017 James Boer
 using namespace Jinx;
 
 
+namespace
+{
+	// TestCreateRuntime initializes global parameters once. Restore its
+	// ordinary settings even if a fatal Catch assertion exits a section.
+	struct RestoreLoggingTestParams
+	{
+		~RestoreLoggingTestParams()
+		{
+			GlobalParams params;
+			params.enableLogging = true;
+			params.logBytecode = true;
+			params.logFn = [](LogLevel, const char *) {};
+			Jinx::Initialize(params);
+		}
+	};
+}
+
+TEST_CASE("Test length-aware core output", "[Core][LoggingRegression]")
+{
+	auto runtime = TestCreateRuntime();
+	std::string legacy;
+	std::string counted;
+	RestoreLoggingTestParams restore;
+	GlobalParams params;
+	params.logFn = [&](LogLevel level, const char * msg)
+	{
+		if (level == LogLevel::Info)
+			legacy += msg;
+	};
+
+	auto library = runtime->GetLibrary("test");
+	REQUIRE(library->RegisterFunction(Visibility::Public, "binary sample",
+		[](ScriptPtr, const Parameters &) { return Variant(String("a\0b", 3)); }));
+	REQUIRE(library->RegisterFunction(Visibility::Public, "long sample",
+		[](ScriptPtr, const Parameters &) { return Variant(String(6000, 'a')); }));
+
+	auto write = [&](const char * scriptText)
+	{
+		auto script = TestCreateScript(scriptText, runtime);
+		REQUIRE(script);
+		legacy.clear();
+		counted.clear();
+		REQUIRE(TestExecuteScript(script));
+	};
+
+	SECTION("Test legacy logging compatibility")
+	{
+		Jinx::Initialize(params);
+		write("import core\nwrite line \"hello\"\n");
+		REQUIRE(legacy == "hello\n");
+		write("import core\nimport test\nwrite long sample\n");
+		REQUIRE(legacy == std::string(6000, 'a'));
+		write("import core\nimport test\nwrite binary sample\n");
+		REQUIRE(legacy == "a\\0b");
+	}
+
+	SECTION("Test counted logging preserves complete text and bytes")
+	{
+		params.logBytesFn = [&](LogLevel level, const char * data, size_t length)
+		{
+			if (level == LogLevel::Info)
+				counted.append(data, length);
+		};
+		Jinx::Initialize(params);
+		write("import core\nwrite \"100% complete\"\n");
+		REQUIRE(counted == "100% complete");
+		REQUIRE(legacy.empty());
+		write("import core\nwrite line \"hello\"\n");
+		REQUIRE(counted == "hello\n");
+		REQUIRE(legacy.empty());
+		write("import core\nimport test\nwrite binary sample\n");
+		REQUIRE(counted == std::string("a\0b", 3));
+		REQUIRE(legacy.empty());
+		write("import core\nimport test\nwrite long sample\n");
+		REQUIRE(counted == std::string(6000, 'a'));
+	}
+
+	SECTION("Test disabled logging")
+	{
+		params.enableLogging = false;
+		params.logBytesFn = [&](LogLevel, const char * data, size_t length)
+		{
+			counted.append(data, length);
+		};
+		Jinx::Initialize(params);
+		write("import core\nwrite \"hello\"\n");
+		REQUIRE(legacy.empty());
+		REQUIRE(counted.empty());
+	}
+}
+
 TEST_CASE("Test Core Library", "[Core]")
 {
 

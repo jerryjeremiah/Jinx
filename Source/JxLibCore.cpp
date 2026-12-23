@@ -39,7 +39,7 @@ namespace Jinx::Impl
 	{
 		if (!params.empty())
 			DebugWriteInternal(LogLevel::Info, params[0]);
-		LogWrite(LogLevel::Info, "\n");
+		LogWriteBytes(LogLevel::Info, "\n");
 		return nullptr;
 	}
 
