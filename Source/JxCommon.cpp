@@ -253,6 +253,12 @@ namespace Jinx
 			return CommonData::globalParams.errorOnMaxInstrunctions;
 		}
 
+		inline_t bool ShouldInterrupt()
+		{
+			const auto callback = CommonData::globalParams.shouldInterruptFn;
+			return callback && callback();
+		}
+
 		inline_t bool EnableDebugInfo()
 		{
 			return CommonData::globalParams.enableDebugInfo;

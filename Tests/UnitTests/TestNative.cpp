@@ -97,6 +97,106 @@ static Variant MemberFunction(ScriptPtr script, Parameters params)
 
 
 
+namespace
+{
+	bool s_cancelRegression = false;
+	bool CancelRegressionRequested() { return s_cancelRegression; }
+
+	struct RestoreCancellationTestParams
+	{
+		~RestoreCancellationTestParams()
+		{
+			s_cancelRegression = false;
+			GlobalParams params;
+			params.enableLogging = true;
+			params.logBytecode = true;
+			params.logFn = [](LogLevel, const char *) {};
+			Jinx::Initialize(params);
+		}
+	};
+}
+
+TEST_CASE("Test optional host cancellation", "[Native][CancellationRegression]")
+{
+	auto runtime = TestCreateRuntime();
+	RestoreCancellationTestParams restore;
+	s_cancelRegression = false;
+	GlobalParams params;
+	params.logFn = [](LogLevel, const char *) {};
+	bool requestCancellation = true;
+	int subsequentCalls = 0;
+
+	auto library = runtime->GetLibrary("test");
+	REQUIRE(library->RegisterFunction(Visibility::Public, "request cancellation",
+		[&](ScriptPtr, const Parameters &)
+		{
+			s_cancelRegression = requestCancellation;
+			return Variant();
+		}));
+	REQUIRE(library->RegisterFunction(Visibility::Public, "record execution",
+		[&](ScriptPtr, const Parameters &)
+		{
+			++subsequentCalls;
+			return Variant();
+		}));
+
+	const char * scriptText = "import test\nrequest cancellation\nrecord execution\n";
+
+	SECTION("Test cancellation after a native callback")
+	{
+		params.shouldInterruptFn = &CancelRegressionRequested;
+		Jinx::Initialize(params);
+		auto script = TestCreateScript(scriptText, runtime);
+		REQUIRE(script);
+		REQUIRE_FALSE(script->Execute());
+		REQUIRE(s_cancelRegression);
+		REQUIRE(subsequentCalls == 0);
+
+		// A new script can execute once the host clears its flag.
+		s_cancelRegression = false;
+		requestCancellation = false;
+		auto next = TestCreateScript(scriptText, runtime);
+		REQUIRE(next);
+		REQUIRE(TestExecuteScript(next));
+		REQUIRE(subsequentCalls == 1);
+	}
+
+	SECTION("Test callback returning false")
+	{
+		params.shouldInterruptFn = &CancelRegressionRequested;
+		requestCancellation = false;
+		Jinx::Initialize(params);
+		auto script = TestCreateScript(scriptText, runtime);
+		REQUIRE(script);
+		REQUIRE(TestExecuteScript(script));
+		REQUIRE(subsequentCalls == 1);
+	}
+
+	SECTION("Test existing instruction budget with a callback installed")
+	{
+		params.shouldInterruptFn = &CancelRegressionRequested;
+		requestCancellation = false;
+		params.maxInstructions = 1;
+		Jinx::Initialize(params);
+		auto script = TestCreateScript(scriptText, runtime);
+		REQUIRE(script);
+		REQUIRE_FALSE(script->Execute());
+		REQUIRE_FALSE(s_cancelRegression);
+		REQUIRE(subsequentCalls == 0);
+	}
+
+	SECTION("Test source compatibility without a callback")
+	{
+		REQUIRE(params.shouldInterruptFn == nullptr);
+		Jinx::Initialize(params);
+		auto script = TestCreateScript(scriptText, runtime);
+		REQUIRE(script);
+		REQUIRE(TestExecuteScript(script));
+		REQUIRE(s_cancelRegression);
+		REQUIRE(subsequentCalls == 1);
+	}
+}
+
 TEST_CASE("Test Native", "[Native]")
 {
 	SECTION("Test native callback functions")

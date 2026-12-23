@@ -232,6 +232,7 @@ namespace Jinx::Impl
 	RuntimeID GetRandomId();
 	uint32_t MaxInstructions();
 	bool ErrorOnMaxInstrunction();
+	bool ShouldInterrupt();
 	bool EnableDebugInfo();
 
 	// Forward declarations

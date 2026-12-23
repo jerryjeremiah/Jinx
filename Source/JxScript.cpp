@@ -146,7 +146,7 @@ namespace Jinx::Impl
 		{
 			// A native callback may have returned after being cancelled; do
 			// not execute subsequent instructions or make further host calls.
-			if (CommonData::globalParams.shouldInterruptFn && CommonData::globalParams.shouldInterruptFn())
+			if (ShouldInterrupt())
 			{
 				Error("Execution interrupted.");
 				return false;
