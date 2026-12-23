@@ -10,6 +10,61 @@ Copyright (c) 2017 James Boer
 using namespace Jinx;
 
 
+#include <limits>
+
+TEST_CASE("Test exact numeric Variant comparisons", "[Expressions][ComparisonRegression]")
+{
+	auto runtime = TestCreateRuntime();
+
+	SECTION("Test large mixed numeric comparisons in both directions")
+	{
+		const Variant integer(int64_t(9007199254740993LL));
+		const Variant number(9007199254740992.0);
+		REQUIRE_FALSE(integer == number);
+		REQUIRE_FALSE(number == integer);
+		REQUIRE(integer != number);
+		REQUIRE(integer > number);
+		REQUIRE(number < integer);
+		REQUIRE_FALSE(integer <= number);
+		REQUIRE_FALSE(number >= integer);
+		REQUIRE(integer >= number);
+		REQUIRE(number <= integer);
+		REQUIRE_FALSE(integer < number);
+		REQUIRE_FALSE(number > integer);
+	}
+
+	SECTION("Test equality and string ordering")
+	{
+		const Variant one(1);
+		const Variant number(1.0);
+		REQUIRE(one == number);
+		REQUIRE(number == one);
+		REQUIRE_FALSE(Variant(0.0) == Variant(false));
+		REQUIRE_FALSE(Variant(false) == Variant(0.0));
+		REQUIRE(Variant("a") <= Variant("b"));
+		REQUIRE(Variant("b") >= Variant("a"));
+		REQUIRE(Variant("a") <= Variant("a"));
+		REQUIRE_FALSE(Variant("b") <= Variant("a"));
+	}
+
+	SECTION("Test integer range and unordered numbers")
+	{
+		const Variant max(std::numeric_limits<int64_t>::max());
+		const Variant upper(9223372036854775808.0);
+		const Variant one(1);
+		const Variant nan(std::numeric_limits<double>::quiet_NaN());
+		const Variant inf(std::numeric_limits<double>::infinity());
+		REQUIRE(max < upper);
+		REQUIRE(upper > max);
+		REQUIRE_FALSE(nan == nan);
+		REQUIRE_FALSE(nan > one);
+		REQUIRE_FALSE(one >= nan);
+		REQUIRE_FALSE(one < nan);
+		REQUIRE(max < inf);
+		REQUIRE(Variant(-std::numeric_limits<double>::infinity()) < max);
+	}
+}
+
 TEST_CASE("Test Expressions", "[Expressions]")
 {
 	SECTION("Test common math operators")

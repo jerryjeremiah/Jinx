@@ -834,3 +834,69 @@ TEST_CASE("Test Collections", "[Collections]")
 
 
 }
+
+#include <limits>
+
+TEST_CASE("Test consistent collection key ordering", "[Collections][ComparisonRegression]")
+{
+	auto runtime = TestCreateRuntime();
+	const Variant integer(int64_t(9007199254740993LL));
+	const Variant number(9007199254740992.0);
+
+	SECTION("Test exact distinct numeric keys")
+	{
+		auto collection = CreateCollection();
+		(*collection)[integer] = "integer";
+		(*collection)[number] = "number";
+		REQUIRE(collection->size() == 2);
+		REQUIRE(collection->find(integer) != collection->end());
+		REQUIRE(collection->find(number) != collection->end());
+		REQUIRE(collection->at(integer).GetString() == "integer");
+		REQUIRE(collection->at(number).GetString() == "number");
+	}
+
+	SECTION("Test equivalent numeric keys and separate key types")
+	{
+		auto collection = CreateCollection();
+		(*collection)[Variant(1)] = "first";
+		(*collection)[Variant(1.0)] = "updated";
+		REQUIRE(collection->size() == 1);
+		REQUIRE(collection->at(Variant(1)).GetString() == "updated");
+		(*collection)[Variant(true)] = "boolean";
+		(*collection)[Variant("1")] = "string";
+		REQUIRE(collection->size() == 3);
+		REQUIRE(collection->at(Variant(true)).GetString() == "boolean");
+		REQUIRE(collection->at(Variant("1")).GetString() == "string");
+	}
+
+	SECTION("Test comparator ordering properties")
+	{
+		auto collection = CreateCollection();
+		const auto less = collection->key_comp();
+		const Variant values[] = {
+			Variant(false), Variant(true), Variant(-1), Variant(0.0),
+			Variant(1), Variant(1.0), number, integer,
+			Variant(std::numeric_limits<double>::infinity()),
+			Variant(std::numeric_limits<double>::quiet_NaN()), Variant("1")
+		};
+		for (const auto & a : values)
+		{
+			REQUIRE_FALSE(less(a, a));
+			for (const auto & b : values)
+			{
+				if (less(a, b))
+					REQUIRE_FALSE(less(b, a));
+				for (const auto & c : values)
+				{
+					if (less(a, b) && less(b, c))
+						REQUIRE(less(a, c));
+					if (!less(a, b) && !less(b, a) && !less(b, c) && !less(c, b))
+					{
+						REQUIRE_FALSE(less(a, c));
+						REQUIRE_FALSE(less(c, a));
+					}
+				}
+			}
+		}
+	}
+}
